@@ -1,0 +1,456 @@
+#define _CRT_SECURE_NO_WARNINGS
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+void pokaz(int** tab, int szer, int wys) {
+    int i, j;
+    for (i = 0; i < wys; i++) {
+        printf("\n");
+        for (j = 0; j < szer; j++) {
+            printf("%d ", tab[j][i]);
+        }
+    }
+    printf("\n");
+}
+
+struct obraz {
+    char zn[3];
+    int szer;
+    int wys;
+    int max;
+    int** tab;
+};
+
+// Obrot o 90, 180, 270 stopni
+void obrot(int*** tab, int* szer, int* wys, int stopnie) {
+    int nowa_szer = *wys;
+    int nowa_wys = *szer;
+    int** tmp = malloc(nowa_szer * sizeof(int*));
+    for (int i = 0; i < nowa_szer; i++)
+        tmp[i] = malloc(nowa_wys * sizeof(int));
+    int r = stopnie / 90;
+    r = r % 4;
+    for (int i = 0; i < r; i++) {
+        // obrot o 90 stopni
+        for (int x = 0; x < *szer; x++) {
+            for (int y = 0; y < *wys; y++) {
+                tmp[x][y] = (*tab)[*wys - 1 - y][x];
+            }
+        }
+        // zamiana tablic
+        for (int i2 = 0; i2 < *szer; i2++) free((*tab)[i2]);
+        free(*tab);
+        *tab = tmp;
+        int tmp_s = *szer;
+        *szer = *wys;
+        *wys = tmp_s;
+        tmp = malloc(*szer * sizeof(int*));
+        for (int i2 = 0; i2 < *szer; i2++)
+            tmp[i2] = malloc(*wys * sizeof(int));
+    }
+    // jeśli 180 lub 270, to już jest rotacja
+    if (r == 2) {
+        // rotacja o 180
+        for (int x = 0; x < *szer; x++) {
+            for (int y = 0; y < *wys; y++) {
+                tmp[x][y] = (*tab)[*wys - 1 - y][*szer - 1 - x];
+            }
+        }
+        for (int i2 = 0; i2 < *szer; i2++) free((*tab)[i2]);
+        free(*tab);
+        *tab = tmp;
+        // szerokosc i wysokosc sie zmienia
+        int tmp_s = *szer;
+        *szer = *wys;
+        *wys = tmp_s;
+    }
+}
+
+// histogram i statystyki
+void histogram(int** tab, int szer, int wys, const char* filename, int max) {
+    int counts[256] = { 0 };
+    for (int i = 0; i < wys; i++) {
+        for (int j = 0; j < szer; j++) {
+            counts[tab[j][i]]++;
+        }
+    }
+    FILE* f = fopen(filename, "w");
+    if (f == NULL) {
+        printf("blad zapisu do pliku.\n");
+        return;
+    }
+    fprintf(f, "Odcien,Ilosc\n");
+        for (int i = 0; i <= max; i++) {
+            fprintf(f, "%d,%d\n", i, counts[i]);
+        }
+    fclose(f);
+    printf("histogram zapisano do %s\n", filename);
+}
+
+// statystyki
+void statystyki(int** tab, int szer, int wys, int* sr, int* max, int* min) {
+    int suma = 0;
+    *max = tab[0][0];
+    *min = tab[0][0];
+    int licznik = 0;
+    for (int i = 0; i < wys; i++) {
+        for (int j = 0; j < szer; j++) {
+            int val = tab[j][i];
+            suma += val;
+            if (val > *max) *max = val;
+            if (val < *min) *min = val;
+            licznik++;
+        }
+    }
+    *sr = suma / licznik;
+}
+
+// odbicie poziome
+void odbicie_pion(int** tab, int szer, int wys) {
+    for (int i = 0; i < wys; i++) {
+        for (int j = 0; j < szer / 2; j++) {
+            int tmp = tab[j][i];
+            tab[j][i] = tab[szer - 1 - j][i];
+            tab[szer - 1 - j][i] = tmp;
+        }
+    }
+}
+
+// odbicie pionowe
+void odbicie_poziom(int** tab, int szer, int wys) {
+    for (int i = 0; i < wys / 2; i++) {
+        for (int j = 0; j < szer; j++) {
+            int tmp = tab[j][i];
+            tab[j][i] = tab[j][wys - 1 - i];
+            tab[j][wys - 1 - i] = tmp;
+        }
+    }
+}
+
+// dodanie szumu "pieprz i sól"
+void szum(int** tab, int szer, int wys, double p) {
+    srand(time(NULL));
+    int ile = (int)(szer * wys * p);
+    for (int k = 0; k < ile; k++) {
+        int x = rand() % szer;
+        int y = rand() % wys;
+        tab[x][y] = rand() % 256;
+    }
+    printf("dodano szum.\n");
+}
+
+// filtr medianowy 3x3
+void median(int** tab, int szer, int wys) {
+    int** tmp = malloc(szer * sizeof(int*));
+    for (int i = 0; i < szer; i++)
+        tmp[i] = malloc(wys * sizeof(int));
+    for (int i = 0; i < wys; i++) {
+        for (int j = 0; j < szer; j++) {
+            int lista[9];
+            int count = 0;
+            for (int y = i - 1; y <= i + 1; y++) {
+                for (int x = j - 1; x <= j + 1; x++) {
+                    if (x >= 0 && x < szer && y >= 0 && y < wys) {
+                        lista[count++] = tab[x][y];
+                    }
+                }
+            }
+            // sortuj i wybierz medianę
+            for (int m = 0; m < count - 1; m++) {
+                for (int n = m + 1; n < count; n++) {
+                    if (lista[n] < lista[m]) {
+                        int tmp = lista[m];
+                        lista[m] = lista[n];
+                        lista[n] = tmp;
+                    }
+                }
+            }
+            tmp[j][i] = lista[count / 2];
+        }
+    }
+    for (int i = 0; i < szer; i++) {
+        free(tab[i]);
+        tab[i] = malloc(wys * sizeof(int));
+    }
+    for (int i = 0; i < szer; i++) {
+        for (int j = 0; j < wys; j++) {
+            tab[i][j] = tmp[i][j];
+        }
+        free(tmp[i]);
+    }
+    free(tmp);
+}
+
+// filtr Gaussa 3x3 
+void gauss(int** tab, int szer, int wys) {
+    int kernel[3][3] = {
+        {1, 2, 1},
+        {2, 4, 2},
+        {1, 2, 1}
+    };
+    int sum_kernel = 16;
+    int** tmp = malloc(szer * sizeof(int*));
+    for (int i = 0; i < szer; i++)
+        tmp[i] = malloc(wys * sizeof(int));
+    for (int i = 0; i < wys; i++) {
+        for (int j = 0; j < szer; j++) {
+            int suma = 0;
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    int xx = j + x;
+                    int yy = i + y;
+                    if (xx >= 0 && xx < szer && yy >= 0 && yy < wys) {
+                        suma += tab[xx][yy] * kernel[y + 1][x + 1];
+                    }
+                }
+            }
+            tmp[j][i] = suma / sum_kernel;
+        }
+    }
+    for (int i = 0; i < szer; i++) {
+        free(tab[i]);
+        tab[i] = malloc(wys * sizeof(int));
+    }
+    for (int i = 0; i < szer; i++) {
+        for (int j = 0; j < wys; j++) {
+            tab[i][j] = tmp[i][j];
+        }
+        free(tmp[i]);
+    }
+    free(tmp);
+}
+
+/* funkcja glowna z menu rozszerzonym w switch-case */
+int main() {
+    FILE* plik;
+    int opcja, i, j, c;
+    struct obraz o;
+
+    printf("wybierz opcje.\n");
+    int wczytano = 0;
+
+    while (1) {
+        printf("\nmenu:\n");
+        printf("1 - wczytaj obraz z pliku\n");
+        printf("3 - obraz w negatywie\n");
+        printf("4 - wyswietl obraz\n");
+        printf("5 - zapisz obraz do pliku\n");
+        printf("6 - zakoncz\n");
+        printf("7 - obrot o zadana wartosc (90,180,270)\n");
+        printf("8 - histogram i statystyki\n");
+        printf("9 - odbicie osi pionowej\n");
+        printf("10 - odbicie osi poziomej\n");
+        printf("11 - dodaj szum 'pieprz i sola'\n");
+        printf("12 - filtr medianowy 3x3\n");
+        printf("13 - filtr gauss 3x3\n");
+        printf("wybierz opcje: \n");
+        scanf("%d", &opcja);
+
+        switch (opcja) {
+        case 1:
+        {
+            char nazwa[100];
+            printf("podaj nazwe pliku do wczytania (np. plik.pgm): ");
+            scanf("%s", nazwa);
+            plik = fopen(nazwa, "rt");
+            if (plik == NULL) {
+                printf("nie mozna otworzyc pliku.\n");
+                break;
+            }
+            fscanf(plik, "%s", o.zn);
+            if (strcmp(o.zn, "P2") != 0) {
+                printf("nieobsługiwany format.\n");
+                fclose(plik);
+                break;
+            }
+            // pomijanie komentarzy
+            do {
+                c = fgetc(plik);
+                if (c == '#') {
+                    while ((c = fgetc(plik)) != '\n');
+                }
+                else {
+                    ungetc(c, plik);
+                    break;
+                }
+            } while (1);
+            fscanf(plik, "%d %d %d", &o.szer, &o.wys, &o.max);
+            o.tab = malloc(o.szer * sizeof(int*));
+            for (i = 0; i < o.szer; i++) {
+                o.tab[i] = malloc(o.wys * sizeof(int));
+            }
+            for (i = 0; i < o.wys; i++) {
+                for (j = 0; j < o.szer; j++) {
+                    fscanf(plik, "%d", &o.tab[j][i]);
+                }
+            }
+            fclose(plik);
+            printf("obraz wczytany.\n");
+            pokaz(o.tab, o.szer, o.wys);
+            wczytano = 1;
+        }
+        break;
+        case 2:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            {
+                int ile;
+                printf("ile razy obrocic o 90 stopni w lewo (1-3): ");
+                scanf("%d", &ile);
+                if (ile < 1 || ile > 3) {
+                    printf("nieprawidlowa wartosc.\n");
+                    break;
+                }
+                obrot(&o.tab, &o.szer, &o.wys, ile * 90);
+                printf("obraz po rotacji:\n");
+                pokaz(o.tab, o.szer, o.wys);
+            }
+            break;
+        case 3:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            for (i = 0; i < o.szer; i++) {
+                for (j = 0; j < o.wys; j++) {
+                    o.tab[i][j] = o.max - o.tab[i][j];
+                }
+            }
+            printf("obraz w negatywie:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        case 4:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            printf("aktualny obraz:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        case 5:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            {
+                char nazwa_zap[100];
+                printf("podaj nazwe pliku do zapisu (np. nazwa.pgm): ");
+                scanf("%s", nazwa_zap);
+                plik = fopen(nazwa_zap, "w");
+                if (plik == NULL) {
+                    printf("nie mozna otworzyc pliku do zapisu.\n");
+                    break;
+                }
+                fprintf(plik, "%s %d %d\n", o.zn, o.szer, o.wys);
+                    fprintf(plik, "%d\n", o.max);
+                        for (i = 0; i < o.wys; i++) {
+                            for (j = 0; j < o.szer; j++) {
+                                fprintf(plik, "%d ", o.tab[j][i]);
+                            }
+                            fprintf(plik, "\n");
+                        }
+                fclose(plik);
+                printf("obraz zapisany.\n");
+            }
+            break;
+        case 6:
+            if (wczytano) {
+                for (i = 0; i < o.szer; i++) free(o.tab[i]);
+                free(o.tab);
+            }
+            printf("koniec programu.\n");
+            return 0;
+        case 7:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            {
+                int kat;
+                printf("podaj kat obrotu (90, 180, 270): ");
+                scanf("%d", &kat);
+                if (kat != 90 && kat != 180 && kat != 270) {
+                    printf("nieprawidlowy kat.\n");
+                    break;
+                }
+                obrot(&o.tab, &o.szer, &o.wys, kat);
+                printf("obraz po rotacji:\n");
+                pokaz(o.tab, o.szer, o.wys);
+            }
+            break;
+        case 8:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            {
+                int sr, max, min;
+                statystyki(o.tab, o.szer, o.wys, &sr, &max, &min);
+                printf("srednia: %d, max: %d, min: %d\n", sr, max, min);
+                    char filename[100];
+                printf("podaj nazwe pliku CSV do zapisu histogramu: ");
+                scanf("%s", filename);
+                histogram(o.tab, o.szer, o.wys, filename, o.max);
+            }
+            break;
+        case 9:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            odbicie_pion(o.tab, o.szer, o.wys);
+            printf("obraz odbity osi pionowej:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        case 10:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            odbicie_poziom(o.tab, o.szer, o.wys);
+            printf("obraz odbity osi poziomej:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        case 11:
+            if (!wczytano) {
+                printf("najpierw wczytuj obraz.\n");
+                break;
+            }
+            {
+                double p;
+                printf("podaj prawdopodobienstwo szumu (np. 0.05): ");
+                scanf("%lf", &p);
+                szum(o.tab, o.szer, o.wys, p);
+                printf("obraz po dodaniu szumu:\n");
+                pokaz(o.tab, o.szer, o.wys);
+            }
+            break;
+        case 12:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            median(o.tab, o.szer, o.wys);
+            printf("obraz po filtrze medianowym:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        case 13:
+            if (!wczytano) {
+                printf("najpierw wczytaj obraz.\n");
+                break;
+            }
+            gauss(o.tab, o.szer, o.wys);
+            printf("obraz po filtrze gaussa:\n");
+            pokaz(o.tab, o.szer, o.wys);
+            break;
+        default:
+            printf("nieznana opcja, sproboj ponownie.\n");
+            break;
+        }
+    }
+    return 0;
+}
